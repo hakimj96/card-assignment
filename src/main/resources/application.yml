@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: my-cards-api
+  jackson:
+    deserialization:
+      # otherwise "cardType": 1 is silently accepted as GOLD
+      fail-on-numbers-for-enums: true
   datasource:
     url: ${DB_URL:jdbc:sqlserver://localhost:1433;databaseName=TESTDB;encrypt=true;trustServerCertificate=true}
     username: ${DB_USERNAME:sa}

@@ -96,7 +96,88 @@ class CardControllerTest {
 
     @Test
     void pageZeroIsRejected() throws Exception {
-        mockMvc.perform(get("/api/v1/cards?page=0")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/cards?page=0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.page").value("must be greater than or equal to 1"));
+    }
+
+    @Test
+    void createExplainsInvalidCardType() throws Exception {
+        mockMvc.perform(post("/api/v1/cards").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"cardholderName":"Ali","cardNumber":"4111111111111111","cardType":"VISA PLATINUM","creditLimit":5000}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.cardType").value("must be one of CLASSIC, GOLD, PLATINUM"));
+    }
+
+    @Test
+    void numbersAreRejectedForCardTypeAndStatus() throws Exception {
+        for (String number : new String[] {"1", "\"1\""}) {
+            mockMvc.perform(post("/api/v1/cards").contentType(MediaType.APPLICATION_JSON).content("""
+                            {"cardholderName":"Ali","cardNumber":"4111111111111111","cardType":%s,"creditLimit":5000}
+                            """.formatted(number)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors.cardType").value("must be one of CLASSIC, GOLD, PLATINUM"));
+            mockMvc.perform(put("/api/v1/cards/1").contentType(MediaType.APPLICATION_JSON).content("""
+                            {"cardholderName":"Ali","cardType":"GOLD","status":%s,"creditLimit":5000}
+                            """.formatted(number)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors.status").value("must be one of ACTIVE, BLOCKED, CLOSED"));
+        }
+    }
+
+    @Test
+    void createExplainsNonNumericLimit() throws Exception {
+        mockMvc.perform(post("/api/v1/cards").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"cardholderName":"Ali","cardNumber":"4111111111111111","cardType":"GOLD","creditLimit":"abc"}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.creditLimit").value("must be a number"));
+    }
+
+    @Test
+    void createReportsEveryBrokenRuleForAField() throws Exception {
+        mockMvc.perform(post("/api/v1/cards").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"cardholderName":"Ali","cardNumber":"123","cardType":"GOLD","creditLimit":5000}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.cardNumber")
+                        .value("is not a valid card number; must be 13 to 19 digits"));
+    }
+
+    @Test
+    void createExplainsMalformedOrMissingBody() throws Exception {
+        for (String body : new String[] {"", "{\"cardholderName\":", "[]"}) {
+            mockMvc.perform(post("/api/v1/cards").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Request body is missing or is not a valid JSON object"));
+        }
+    }
+
+    @Test
+    void updateExplainsInvalidStatus() throws Exception {
+        mockMvc.perform(put("/api/v1/cards/1").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"cardholderName":"Ali","cardType":"GOLD","status":"FROZEN","creditLimit":5000}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.status").value("must be one of ACTIVE, BLOCKED, CLOSED"));
+    }
+
+    @Test
+    void nonNumericIdAndPageAreExplained() throws Exception {
+        mockMvc.perform(get("/api/v1/cards/abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.id").value("must be a whole number"));
+        mockMvc.perform(get("/api/v1/cards?page=abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.page").value("must be a whole number"));
+    }
+
+    @Test
+    void lowercaseCurrencyIsExplained() throws Exception {
+        mockMvc.perform(get("/api/v1/cards/1/converted-limit?currency=usd"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.currency").value("must be a 3-letter code such as USD"));
     }
 
     @Test
